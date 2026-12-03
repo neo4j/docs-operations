@@ -48,20 +48,39 @@ To specify the property/value conditions of the privilege, you can use the follo
       | FOR {
           ([var][:label["|" ...]] "{" property: value "}")
           | (var[:label["|" ...]])
-            WHERE [NOT] { var.property { = | <> | > | >= | < | <= } value | value { = | <> | > | >= | < | <= } var.property | var.property { IS NULL | IS NOT NULL } | var.property IN { "["[value[, ...]]"]" | listParam } | value IN var.property }
+            WHERE predicate
           | (var[:label["|" ...]]
-            WHERE [NOT] { var.property { = | <> | > | >= | < | <= } value | value { = | <> | > | >= | < | <= } var.property | var.property { IS NULL | IS NOT NULL } | var.property IN { "["[value[, ...]]"]" | listParam } | value IN var.property } )
+            WHERE predicate )
           | ()[<]-"["[var][:type["|" ...]] "{" property: value "}" "]"-[>]()
           | ()[<]-"["var[:type["|" ...]]"]"-[>]()
-            WHERE [NOT] { var.property { = | <> | > | >= | < | <= } value | value { = | <> | > | >= | < | <= } var.property | var.property { IS NULL | IS NOT NULL } | var.property IN { "["[value[, ...]]"]" | listParam } | value IN var.property }
+            WHERE predicate
           | ()[<]-"["var[:type["|" ...]]
-            WHERE [NOT] { var.property { = | <> | > | >= | < | <= } value | value { = | <> | > | >= | < | <= } var.property | var.property { IS NULL | IS NOT NULL } | var.property IN { "["[value[, ...]]"]" | listParam } | value IN var.property } "]"-[>]()
+            WHERE predicate "]"-[>]()
       }
     ]
  {TO | FROM} role[, ...]
 ----
 
-or in a more concise form, for example, for granting a property-based privilege to a role, you can use the following syntax:
+where `predicate` is one of the following:
+
+[source, syntax, role="noheader"]
+----
+[NOT] {
+  var.property { = | <> | > | >= | < | <= } value
+  | value { = | <> | > | >= | < | <= } var.property
+  | var.property { IS NULL | IS NOT NULL }
+  | var.property IN { "["[value[, ...]]"]" | listParam }
+  | value IN var.property
+}
+| var.property IN abac.native.user_tags()
+| coll.hasAnyOf(var.property, { "["[value[, ...]]"]" | listParam | abac.native.user_tags() })
+| coll.hasAnyOf({ "["[value[, ...]]"]" | listParam | abac.native.user_tags() }, var.property)
+----
+
+The `var.property IN abac.native.user_tags()` form and the `coll.hasAnyOf()` forms cannot be negated, which is why they are listed outside the `NOT` group.
+Not every form is available in every Cypher version, see <<available-forms>> below.
+
+Alternatively, in a more concise form, for example, for granting a property-based privilege to a role, you can use the following syntax:
 
 [source, syntax, role="noheader"]
 ----
@@ -73,6 +92,7 @@ GRANT privilege-name ON GRAPH graph-name FOR pattern TO role-name
 The user role does not need to have `READ` privilege for the property used by the property-based privilege.
 ====
 
+[[available-forms]]
 The following forms are available in Cypher 25:
 
 label:new[Introduced in 2026.08]::
@@ -89,6 +109,14 @@ See <<grant-privilege-using-native-user-tags>> for an example.
 +
 Unlike the other `IN` forms, this form cannot be negated: `NOT` is not supported in front of a predicate that uses `abac.native.user_tags()`.
 See <<negation-and-deny-with-abac-native-user-tags>> for details.
+
+label:new[Introduced in 2026.12]::
+* Checking whether a list-valued property and a list of values have any element in common with `link:{neo4j-docs-base-uri}/cypher-manual/current/functions/list/#functions-coll-hasAnyOf[coll.hasAnyOf()]`, written as `coll.hasAnyOf(var.property, list)`, where the list is a list of values, a parameter, or `abac.native.user_tags()`.
+See <<grant-privilege-based-on-list-intersection>> for an example.
++
+The property and the list can be given in either order.
++
+This form cannot be negated: `NOT` is not supported in front of a `coll.hasAnyOf()` predicate.
 
 == Performance considerations
 
@@ -289,6 +317,115 @@ GRANT READ {*} ON GRAPH * FOR (n:Document) WHERE n.classification IN abac.native
 ----
 
 For example, a user tagged with `confidential` matches `Document` nodes whose `classification` is `confidential`, while a user tagged with `public` matches only those classified as `public`.
+
+[role=label--new-2026.12 label--cypher-25]
+[[grant-privilege-based-on-list-intersection]]
+== Grant a property-based privilege based on list intersection
+
+You can check whether a list-valued property and a list of values have any element in common using the `link:{neo4j-docs-base-uri}/cypher-manual/current/functions/list/#functions-coll-hasAnyOf[coll.hasAnyOf()]` function, written as `coll.hasAnyOf(var.property, list)`.
+Here, the property stored on the node or relationship is a list, and the rule matches when at least one element of that list is also an element of the rule's list.
+
+The rule's list can be:
+
+* A list of values, for example `['gold', 'red']`.
+* A parameter holding a list, for example `$classifications`.
+* `link:{neo4j-docs-base-uri}/cypher-manual/current/functions/security/#functions-security-native-user-tags[abac.native.user_tags()]`, which resolves to the tags of the authenticated user.
+See <<match-a-list-property-against-native-user-tags>> for details.
+
+The following example shows how to grant permission to `READ` all properties on nodes whose list-valued `classifications` property contains `'gold'` or `'red'`, or both, to the role `regularUsers`:
+
+[source, syntax, role="noheader"]
+----
+GRANT READ {*} ON GRAPH * FOR (n:Document) WHERE coll.hasAnyOf(n.classifications, ['gold', 'red']) TO regularUsers
+----
+
+[NOTE]
+====
+The rule only matches when the property is a list that shares at least one element with the rule's list.
+If the property is missing, is an empty list, or is a single (scalar) value rather than a list, the rule does not match, even when that scalar value is an element of the rule's list.
+
+Elements are compared using Cypher equality, so the integer `1` and the float `1.0` count as the same element.
+A `NaN` value never equals any value, not even another `NaN`, so it never counts as a shared element.
+If the property's list contains `NULL` and shares no element with the rule's list, the outcome is unknown, so the rule does not match.
+====
+
+The property and the list can be given in either order, so `coll.hasAnyOf(['gold', 'red'], n.classifications)` is the same rule as the example above.
+Regardless of the order used to create the privilege, it is always stored and listed with the property first.
+Running `SHOW PRIVILEGES AS COMMANDS` for the example above returns the rule as `coll.hasAnyOf(n.classifications, ['gold', 'red'])`.
+
+[NOTE]
+====
+`coll.hasAnyOf()` is different from the two `IN` forms:
+
+* `var.property IN [value, ...]` checks a single-valued property against a list of values.
+* `value IN var.property` checks a single value against a list-valued property.
+
+A `coll.hasAnyOf()` rule and an `IN` rule written with the same property and the same list are two separate privileges.
+Granting or revoking one does not affect the other.
+====
+
+You can also pass the list as a parameter:
+
+[source, syntax, role="noheader"]
+----
+GRANT READ {*} ON GRAPH * FOR (n:Document) WHERE coll.hasAnyOf(n.classifications, $classifications) TO regularUsers
+----
+
+In the same way as for `IN` rules, the parameter is resolved when the privilege is created, and the resulting list is stored in the rule.
+A rule written with a parameter and the same rule written with the equivalent list of values are the same privilege.
+
+[[match-a-list-property-against-native-user-tags]]
+=== Match a list property against native user tags
+
+The following example shows how to grant permission to `READ` all properties on `Document` nodes whose list-valued `classifications` property contains at least one of the authenticated user's tags to the role `regularUsers`:
+
+[source, syntax, role="noheader"]
+----
+GRANT READ {*} ON GRAPH * FOR (n:Document) WHERE coll.hasAnyOf(n.classifications, abac.native.user_tags()) TO regularUsers
+----
+
+For example, a user tagged with `gold` and `blue` can read `Document` nodes classified as `['gold', 'public']` or `['blue']`, but not those classified as `['green', 'red']`.
+
+This form has the same requirements and restrictions as `var.property IN abac.native.user_tags()`:
+
+* The `native` provider must be configured as an ABAC authorization provider, otherwise the rule is not applied.
+See <<grant-privilege-using-native-user-tags>> for details.
+* For an externally authenticated user, the external identity must be linked to a native user for the tags to be resolved.
+* `DENY`, `REVOKE DENY`, and negation are not permitted.
+See <<negation-and-deny-with-abac-native-user-tags>> for the reasons.
+
+`DENY` and `REVOKE DENY` are permitted for `coll.hasAnyOf()` rules whose list is a list of values or a parameter, for example:
+
+[source, syntax, role="noheader"]
+----
+DENY READ {*} ON GRAPH * FOR (n:Document) WHERE coll.hasAnyOf(n.classifications, ['gold', 'red']) TO regularUsers
+----
+
+[CAUTION]
+====
+This `DENY` rule fails open for nodes without a list-valued `classifications` property.
+When the property is missing or is not a list, the intersection cannot be evaluated, so the restriction is not applied and access is granted by default if a broader `GRANT` exists.
+For details, see xref:authentication-authorization/limitations.adoc#fail-open-deny-behavior[Limitations -> Fail-open `DENY` behavior].
+
+This fail-open behavior is also the reason `DENY` is rejected when the list is `abac.native.user_tags()`.
+There, the list itself can fail to resolve, for example when the user has no tags or no resolvable native user, so the restriction would silently stop applying for exactly those users whose access is least certain.
+Rather than let such a rule fail open at evaluation time, the command is rejected when the privilege is created.
+
+`DENY` is therefore only accepted for a `coll.hasAnyOf()` rule whose list is a list of values or a parameter.
+====
+
+=== Restrictions on `coll.hasAnyOf()` property rules
+
+The following restrictions apply, and are reported when the privilege is created:
+
+* The predicate must take exactly two arguments, one of which references a property directly on the pattern's element.
+* The predicate must be the whole rule.
+It cannot be combined with other predicates, and it cannot be negated with `NOT`.
+* The elements of the rule's list must all be values of the same type, and the list cannot contain `NULL`, `NaN`, or nested lists or maps.
+Integers and floats count as the same type, and are stored as floats.
+* An empty list is accepted, but the resulting rule never matches.
+* In the same way as for the other property rule forms, temporal functions in the list, such as `date()`, are evaluated when the privilege is created, and the resulting value is stored in the rule.
+Use `SHOW PRIVILEGES AS COMMANDS` to check the stored value.
 
 == Grant a property-based privilege using temporal value
 
