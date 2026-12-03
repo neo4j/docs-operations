@@ -103,23 +103,24 @@ You can set the jitter interval using the xref:configuration/configuration-setti
 
 == Troubleshooting
 
-Fleet discovery uses IPv4 broadcast traffic: the Neo4j server broadcasts to the broadcast address of its network interfaces, and `neo4j-admin fleet discover` listens for those broadcasts on UDP port 8687.
-In most environments, no additional configuration is required.
+Fleet discovery uses IPv4 broadcast traffic.
+The Neo4j server broadcasts to the broadcast address of its network interfaces, and the `neo4j-admin fleet discover` command listens for those broadcasts on UDP port `8687`.
+In most environments, no additional configuration is required. +
 If the command reports `No Neo4j servers discovered.`, check the following:
 
-* **The host has no broadcast address.**
-+
+=== The host has no broadcast address
+
 Interfaces configured with a `/31` or `/32` prefix have no broadcast address, and some cloud providers configure the primary network interface with a `/32` address by default.
 In this case, the Neo4j server does not broadcast and logs the following warning at startup:
-+
+
 [source, role=noheader]
 ----
 WARN  Fleet discovery broadcasts are unavailable - No viable network addresses are available to this instance
 ----
-+
-Check the interface configuration with `ip -4 addr show`.
+
+. Check the interface configuration with `ip -4 addr show`.
 A usable interface shows a `brd` value, for example `inet 10.0.0.5/24 brd 10.0.0.255 scope global eth0`.
-If no interface has a broadcast address, add one, for example by creating a dummy interface with an address from an unused private range:
+If no interface has a broadcast address, add one, for example, by creating a dummy interface with an address from an unused private range:
 +
 [source,shell]
 ----
@@ -127,45 +128,45 @@ sudo ip link add neo4j-fleet type dummy
 sudo ip addr add 10.254.254.1/24 brd + dev neo4j-fleet
 sudo ip link set neo4j-fleet up
 ----
-+
-Restart Neo4j after changing the network configuration, because the broadcast addresses are determined at startup.
+
+. Restart Neo4j after changing the network configuration, because the broadcast addresses are determined at startup.
 When a usable interface is detected, the server logs:
 +
 [source, role=noheader]
 ----
 INFO  Fleet discovery broadcasts have been enabled for 1 network: 10.254.254.255
 ----
-+
-Configure the interface persistently using your network management tooling so that it is available after a restart.
 
-* **The broadcast address is outside the supported ranges.**
-+
+. Configure the interface persistently using your network management tooling so that it is available after a restart.
+
+=== The broadcast address is outside the supported ranges
+
 Neo4j only broadcasts on interfaces whose broadcast address is in a private or link-local range: `10.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`, or `192.168.0.0/16`.
 Interfaces with broadcast addresses outside these ranges are ignored.
 
-* **The command and the server are in different broadcast domains.**
-+
-Broadcast traffic is not forwarded by routers, and cloud VPCs generally do not forward broadcasts between instances.
-Run `neo4j-admin fleet discover` on the same host as the Neo4j server, or on a host on the same layer 2 network.
+=== The command and the server are in different broadcast domains
 
-* **A firewall blocks UDP port 8687.**
-+
-The server sends discovery broadcasts to port 8687, and the command listens on the same port.
-Make sure that UDP traffic to port 8687 is allowed, including when the command and the server run on the same host.
+Routers do not forward broadcast traffic, and cloud VPCs generally do not forward broadcasts between instances.
+Run `neo4j-admin fleet discover` on the same host as the Neo4j server, or on a host on the same Layer 2 network.
 
-* **The discovery port is configured incorrectly.**
-+
+=== A firewall blocks UDP port `8687`
+
+The server sends discovery broadcasts to port `8687`, and the command listens on the same port.
+Make sure that UDP traffic to port `8687` is allowed, including when the command and the server run on the same host.
+
+=== The discovery port is configured incorrectly
+
 `server.fleet_discovery.port` changes only the local port that the server binds for discovery.
-Broadcasts are always sent to port 8687, and `neo4j-admin fleet discover` always listens on port 8687 and has no option to change the port.
-Do not set `server.fleet_discovery.port` to `8687` when running the command on the same host, because the command will then fail with `Address already in use`.
+Broadcasts are always sent to port `8687`, and `neo4j-admin fleet discover` always listens on that port and with no option to change it.
+Do not set `server.fleet_discovery.port` to `8687` when running the command on the same host, as it will fail with `Address already in use`.
 
-* **The timeout is shorter than the broadcast interval.**
-+
-The server broadcasts every 30 seconds by default, with a jitter of up to 25%.
+=== The timeout is shorter than the broadcast interval
+
+The server broadcasts every 30 seconds by default, with up to 25% jitter.
 Use a `--timeout` value that is longer than `server.fleet_discovery.broadcast_interval`, for example `--timeout=90`, especially if the broadcast interval has been increased.
 
-* **The discovery service is disabled.**
-+
+=== The discovery service is disabled
+
 Check that `server.fleet_discovery.enabled` is not set to `false`, and that the Bolt server is not disabled with `server.bolt.enabled=false`.
 
 ifndef::backend-pdf[]
