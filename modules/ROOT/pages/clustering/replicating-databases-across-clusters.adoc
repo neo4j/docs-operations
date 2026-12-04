@@ -35,6 +35,10 @@ Only standard databases can be used as upstream sources for cross-cluster databa
 Composite databases and sharded property databases (SPD) are not supported as replication sources.
 ====
 
+In the current documentation, the name `foo-replica` is used to demonstrate the connection between the source and replica databases.
+Naming rules for replica databases are the same as for standard databases.
+For detailed information, refer to xref:database-administration/standard-databases/naming-databases.adoc[].
+
 [[create-replica-via-the-network]]
 == Creating a replica database via the network
 
@@ -333,6 +337,55 @@ Note that the true RPO is dependent on time taken for the backup created, upload
 As such it is important to implement observability tools to track the replication lag between the upstream and replica databases (see <<replication-metrics, Monitoring replica databases>>).
 Growing lag often indicates a broken differential backup chain, which stops the replica from pulling new updates.
 If this occurs, you must recreate the replica database from a complete backup chain before it can continue applying differential backups.
+
+
+[[replica-databases-administration]]
+== Administering replica databases
+
+You can xref:database-administration/standard-databases/start-stop-databases.adoc[`START` and `STOP`] replica databases in the same way as other standard Neo4j databases.
+
+You can change the Cypher version used to read from a replica database. 
+You must use Cypher 25 to create or promote replica databases.
+After creation, replica databases support both Cypher 5 and Cypher 25.
+
+CCDR is supported on both store formats available in the Enterprise Edition : `high_limit` (deprecated as of Neo4j 5.23) and `block`.
+However, if you migrate the source database to a different store format, you must drop and create the replica database again.
+
+You can check a consistency of a replica database using the xref:backup-restore/consistency-checker.adoc[`neo4j-admin database check`] command, in the same way as for any other standard database.
+
+It is possible to back up a replica database using either xref:backup-restore/offline-backup.adoc[`neo4j-admin database dump`] or xref:backup-restore/online-backup.adoc[`neo4j-admin database backup`] command. 
+
+However, restoring a replica database through xref:backup-restore/restore-dump.adoc[`neo4j-admin database load`] or xref:backup-restore/restore-backup.adoc[`neo4j-admin database restore`] converts it into a regular Neo4j standard database.
+The restored database no longer replicates from its source.
+
+Running `neo4j-admin database copy` on a replica database is **not** recommended.
+Although the database store is copied successfully, the copied database does not continue replicating from the source and therefore no longer functions as a replica.
+
+
+[[modify-replica-databases]]
+=== Modifying replica databases
+
+To modify a replica database, you can use the xref:database-administration/standard-databases/alter-databases.adoc[`ALTER DATABASE`] command.
+It is supported on replica databases with a few limitations:
+
+* `SET ACCESS {READ ONLY | READ WRITE}` has no effect as replica databases are always read-only, regardless of the specified access mode.
+* `SET TOPOLOGY n PRIMAR{Y|IES} [m SECONDAR{Y|IES}]` is supported.
+You can change the number of primaries and secondaries of a replica database.
+* `SET DEFAULT LANGUAGE CYPHER {5|25}` is supported.
+* `SET OPTION option value` is not supported.
+
+
+
+[[recreate-replica-databases]]
+=== Recreating replica databases
+
+// Recreate does not work if you change the source database store format.
+// In this case, you must drop the replica and create it again.
+
+To recreate a replica database, you must `DROP` it and `CREATE` it again.
+
+The `dbms.recreateDatabase()` procedure is not supported on replica databases.
+
 
 [[drivers-and-cypher-shell]]
 == Accessing replica databases via drivers or Cypher Shell
