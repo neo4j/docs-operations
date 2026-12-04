@@ -3,17 +3,15 @@
 :description: How to configure Neo4j to use post-quantum cryptographic key exchange.
 :keywords: ssl, tls, authentication, encryption, encrypted, security, post-quantum
 
-Neo4j can be configured to use post-quantum hybrid key exchange when using either the OpenSSL provider or a standard Java provider.
+Neo4j can be configured to use post-quantum hybrid key exchange using either the OpenSSL provider or a standard Java provider.
 This makes Neo4j more resilient to post-quantum attacks.
 
-== Using post-quantum hybrid key exchange
+== Enable post-quantum hybrid key exchange
 
-Neo4j supports post-quantum hybrid key exchange using either the standard Java SSL provider or using an OpenSSL provider.
-Configuration is dependent on which provider you are using.
-
+The requirements for post-quantum hybrid key exchange depend on the SSL provider used by Neo4j.
 
 |===
-|SSL Provider |Requirements
+|SSL provider |Requirements
 
 |Standard Java
 |Ensure that you are using the latest version of Java to run your Neo4j server.
@@ -21,25 +19,26 @@ Configuration is dependent on which provider you are using.
 Post-quantum hybrid key exchange is available in Java version `25.0.5`.
 
 |OpenSSL
-|With a OpenSSL provider ensure that https://openssl-library.org/[OpenSSL] 3.5 or later is installed on the machine running Neo4j.
+|If you are using the OpenSSL provider, ensure that https://openssl-library.org/[OpenSSL] 3.5 or later is installed on the machine running Neo4j.
 
 For details on configuring Neo4j to use the OpenSSL provider, see xref:security/ssl-framework.adoc#ssl-providers[SSL Providers].
 |===
 
+[CAUTION]
+====
+Post-quantum hybrid key exchange for Java 21 is not yet available.
+It is expected to be included in a future release.
+====
 
 By default, Neo4j automatically negotiates the use of post-quantum hybrid key exchange with clients that support it, while still maintaining compatibility with clients that do not.
 
-[NOTE]
-====
-Post-quantum hybrid key exchange for Java 21 is currently being backported and is not currently available. It is expected to be released Q1 2027.
-====
+When post-quantum hybrid key exchange is enabled, the server can negotiate it with supporting clients.
+If a client does not support it, the connection falls back to another supported key exchange algorithm.
 
-[NOTE]
-====
-Keep in mind that using the post-quantum hybrid key exchange key will be available on the server, but there will also be a fallback to other key exchange algorithms if the client does not support it.
+If you want to require the use of post-quantum hybrid key exchange, you can:
 
-If you want to require the use of post-quantum hybrid key exchange, you can configure OpenSSL on the host machine to only allow post-quantum hybrid key exchange groups (see See <<using-only-post-quantum-hybrid-key-exchange,Using only post-quantum hybrid key exchange>>) or for standard Java by providing `jdk.tls.namedGroups=X25519MLKEM768` flag to the JVM.
-====
+* configure OpenSSL on the host machine to only allow post-quantum hybrid key exchange groups (see <<using-only-post-quantum-hybrid-key-exchange,Require post-quantum hybrid key exchange with OpenSSL>>).
+* or provide `jdk.tls.namedGroups=X25519MLKEM768` flag to the JVM for standard Java.
 
 To verify that the post-quantum hybrid key exchange is working correctly, open a connection to the database with `openssl s_client` by restricting the key exchange algorithm to the post-quantum hybrid exchange group `X25519MLKEM768`:
 
@@ -66,6 +65,7 @@ openssl s_client -connect localhost:7687 -groups X25519MLKEM768 -CAfile "path_to
 =====
 
 The `openssl` console output should indicate that the connection is successful and that the post-quantum hybrid exchange group `X25519MLKEM768` is being used.
+For example:
 
 [result]
 ----
@@ -76,9 +76,9 @@ Negotiated TLS1.3 group: X25519MLKEM768
 ----
 
 [[using-only-post-quantum-hybrid-key-exchange]]
-== Using only post-quantum hybrid key exchange with OpenSSL Provider
+== Require post-quantum hybrid key exchange with OpenSSL
 
-You can require the use of `X25519MLKEM768`, https://docs.openssl.org/3.6/man5/config/[configure OpenSSL] on the host machine so that only post-quantum hybrid key exchange is possible.
+To require the use of X25519MLKEM768, https://docs.openssl.org/3.6/man5/config/[configure OpenSSL] on the host machine to allow only post-quantum hybrid key exchange groups.
 
 For example, in your OpenSSL configuration file `openssl.conf`:
 
@@ -102,7 +102,7 @@ Groups = X25519MLKEM768
 // Neo4j support a wide range of clients which may also need configuration.
 // Please see the various manuals for instructions if required.
 
-== Limitation
+== Protocol support and limitations
 
 Currently, only Bolt supports post-quantum hybrid key exchange via the OpenSSL provider.
 
