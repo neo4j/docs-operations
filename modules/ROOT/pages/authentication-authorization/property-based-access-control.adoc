@@ -33,7 +33,15 @@ Sharded property databases do not support property-based access control.
 
 == Syntax
 
-To specify the property/value conditions of the privilege, you can use the following syntax:
+A property-based privilege is a privilege whose scope is given by a pattern and a predicate, instead of by labels or relationship types alone.
+For example, granting one to a role has the following overall form:
+
+[source, syntax, role="noheader"]
+----
+GRANT privilege-name ON GRAPH graph-name FOR pattern TO role-name
+----
+
+To specify the property/value conditions of the privilege in full, you can use the following syntax:
 
 [source, syntax, role="noheader"]
 ----
@@ -47,15 +55,11 @@ To specify the property/value conditions of the privilege, you can use the follo
       | RELATIONSHIP[S] { * | rel-type[, ...] }
       | FOR {
           ([var][:label["|" ...]] "{" property: value "}")
-          | (var[:label["|" ...]])
-            WHERE predicate
-          | (var[:label["|" ...]]
-            WHERE predicate )
+          | (var[:label["|" ...]]) WHERE predicate
+          | (var[:label["|" ...]] WHERE predicate)
           | ()[<]-"["[var][:type["|" ...]] "{" property: value "}" "]"-[>]()
-          | ()[<]-"["var[:type["|" ...]]"]"-[>]()
-            WHERE predicate
-          | ()[<]-"["var[:type["|" ...]]
-            WHERE predicate "]"-[>]()
+          | ()[<]-"["var[:type["|" ...]]"]"-[>]() WHERE predicate
+          | ()[<]-"["var[:type["|" ...]] WHERE predicate "]"-[>]()
       }
     ]
  {TO | FROM} role[, ...]
@@ -80,19 +84,14 @@ where `predicate` is one of the following:
 The `var.property IN abac.native.user_tags()` form and the `coll.hasAnyOf()` forms cannot be negated, which is why they are listed outside the `NOT` group.
 Not every form is available in every Cypher version, see <<available-forms>> below.
 
-Alternatively, in a more concise form, for example, for granting a property-based privilege to a role, you can use the following syntax:
-
-[source, syntax, role="noheader"]
-----
-GRANT privilege-name ON GRAPH graph-name FOR pattern TO role-name
-----
-
 [NOTE]
 ====
 The user role does not need to have `READ` privilege for the property used by the property-based privilege.
 ====
 
 [[available-forms]]
+=== Available forms
+
 The following forms are available in Cypher 25:
 
 label:new[Introduced in 2026.08]::
@@ -114,7 +113,7 @@ label:new[Introduced in 2026.12]::
 * Checking whether a list-valued property and a list of values have any element in common with `link:{neo4j-docs-base-uri}/cypher-manual/current/functions/list/#functions-coll-hasAnyOf[coll.hasAnyOf()]`, written as `coll.hasAnyOf(var.property, list)`, where the list is a list of values, a parameter, or `abac.native.user_tags()`.
 See <<grant-privilege-based-on-list-intersection>> for an example.
 +
-The property and the list can be given in either order.
+The property and the list can be given in either order; swapping them gives the same result.
 +
 This form cannot be negated: `NOT` is not supported in front of a `coll.hasAnyOf()` predicate.
 
@@ -346,7 +345,6 @@ If the property is missing, is an empty list, or is a single (scalar) value rath
 
 Elements are compared using Cypher equality, so the integer `1` and the float `1.0` count as the same element.
 A `NaN` value never equals any value, not even another `NaN`, so it never counts as a shared element.
-If the property's list contains `NULL` and shares no element with the rule's list, the outcome is unknown, so the rule does not match.
 ====
 
 The property and the list can be given in either order, so `coll.hasAnyOf(['gold', 'red'], n.classifications)` is the same rule as the example above.
