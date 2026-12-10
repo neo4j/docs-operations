@@ -46,6 +46,14 @@ On the other hand, differential backup artifacts are produced by the subsequent 
 
 A _backup chain_ consists of a full backup optionally followed by a sequence of _n_ contiguous differential backups.
 Backups in a chain are connected by <<tx-id-vs-tx-log-position, transaction IDs>> they contain.
+A backup chain is considered **complete** if there are no gaps in the sequence of artifacts in the chain.
+
+Starting with Neo4j 2026.11, `--type=AUTO` not only checks whether a backup chain is available but also validates the completeness of the existing backup chain before initiating a differential backup.
+Starting with Neo4j 2026.12 LTS, `--type=DIFF` also verifies that the latest backup is part of a complete backup chain before using it as the basis for a new differential backup.
+
+However, there are some use cases when it is desirable to deliberately extend an incomplete chain, for example for xref:clustering/replicating-databases-across-clusters.adoc#create-replica-via-remote-backup-pulling[replicating databases across independent clusters], or when parts of the backup chain are stored in different locations.
+To support these scenarios, Neo4j 2026.12 introduces the `--skip-backup-chain-validation` option.
+When set to `true`, this option disables backup chain validation, allowing the backup to build on the latest available backup regardless of whether the chain is complete.
 
 [NOTE]
 ====
@@ -57,6 +65,8 @@ See xref:backup-restore/online-backup.adoc#backup-scheduling-rpo-rto[Scheduling 
 ====
 
 image::backup-chain.png[title="Backup chain",role="middle"]
+
+
 
 [[backup-command-usage]]
 === Usage
@@ -84,12 +94,13 @@ For more information, see xref:backup-restore/online-backup.adoc#online-backup-c
 neo4j-admin database backup [-h] [--expand-commands] [--prefer-diff-as-parent] [--verbose]
                             [--compress[=true|false]] [--keep-failed[=true|false]]
                             [--parallel-download[=true|false]] [--parallel-recovery[=true|false]]
-                            [--remote-address-resolution[=true|false]] [--skip-empty-diffs
+                            [--remote-address-resolution[=true|false]]
+                            [--skip-backup-chain-validation[=true|false]] [--skip-empty-diffs
                             [=true|false]] [--skip-recovery[=true|false]]
                             [--additional-config=<file>] [--include-metadata=none|all|users
                             [=user1,user2]|roles] [--inspect-path=<path>] [--pagecache=<size>]
-                            [--split-archive-part-size=<splitsize>] [--temp-path=<path>] [--to-path=<path>] [--type=<type>]
-                            [--from=<host:port>[,<host:port>...]]... [<database>...]
+                            [--split-archive-part-size=<splitsize>] [--temp-path=<path>] [--to-path=<path>] [--type=<type>] [--from=<host:port>[,<host:
+                            port>...]]... [<database>...]
 ----
 
 === Description
@@ -177,7 +188,7 @@ It is recommended to use `SHOW USERS`, `SHOW ROLES`, and `SHOW ROLE $role PRIVIL
 
 |--parallel-download[=true\|false]
 |label:new[Introduced in 2025.11] Download backup data from multiple Neo4j instances in parallel.
-|false
+|label:changed[Changed in 2026.12] true
 
 |--parallel-recovery[=true\|false]
 | Allow multiple threads to apply pulled transactions to a backup in parallel. For some databases and workloads, this may reduce backup times significantly.
@@ -190,6 +201,10 @@ Note: this is an EXPERIMENTAL option. Consult Neo4j support before use.
 
 |--remote-address-resolution[=true\|false]
 |label:new[Introduced in 2025.09] Allow the DBMS to automatically determine which servers are eligible to serve as backup sources, instead of requiring manual selection.
+|label:changed[Changed in 2026.12] true
+
+|--skip-backup-chain-validation[=true\|false]
+|label:new[Introduced in 2026.12] When performing a differential backup, do not check that the latest backup is part of a backup chain.
 |false
 
 |--skip-empty-diffs[=true\|false]
