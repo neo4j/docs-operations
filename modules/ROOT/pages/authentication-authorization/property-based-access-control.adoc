@@ -299,6 +299,7 @@ For example, a user tagged with `confidential` matches `Document` nodes whose `c
 
 For information about attaching tags to native users, see xref:authentication-authorization/manage-users.adoc#access-control-create-users[Creating users] and xref:authentication-authorization/manage-users.adoc#access-control-alter-users[Modifying users].
 
+[[configuring-native-provider-for-abac]]
 ==== Configuring the `native` provider for ABAC
 
 To use `link:{neo4j-docs-base-uri}/cypher-manual/current/functions/security/#functions-security-native-user-tags[abac.native.user_tags()]` in a property rule, you must configure the `native` provider as an attribute-based access control (ABAC) authorization provider in both xref:configuration/configuration-settings.adoc#config_dbms.security.abac.authorization_providers[`dbms.security.abac.authorization_providers`] and xref:configuration/configuration-settings.adoc#config_dbms.security.authorization_providers[`dbms.security.authorization_providers`].
@@ -333,6 +334,7 @@ A user tagged with `legal` can then traverse the conversations involving the leg
 
 For information about supplying tags from authorization plugins, see link:{neo4j-docs-base-uri}/java-reference/{page-version}/extending-neo4j/security-plugins/#extending-neo4j-plugin-user-tags[Java Reference -> Supplying user tags].
 
+[[configuring-plugin-providers-for-abac]]
 ==== Configuring `plugin-` providers for ABAC
 
 To use link:{neo4j-docs-base-uri}/cypher-manual/current/functions/security/#functions-security-plugin-user-tags[`abac.plugin.user_tags()`] in a property rule, at least one authorization plugin must be listed, in the form of `plugin-<provider>`, in both xref:configuration/configuration-settings.adoc#config_dbms.security.authorization_providers[`dbms.security.authorization_providers`] and xref:configuration/configuration-settings.adoc#config_dbms.security.abac.authorization_providers[`dbms.security.abac.authorization_providers`].
@@ -385,9 +387,7 @@ The rule's list can be:
 
 * A list of values, for example `['gold', 'red']`.
 * A parameter holding a list, for example `$classifications`.
-* link:{neo4j-docs-base-uri}/cypher-manual/current/functions/security/#functions-security-native-user-tags[`abac.native.user_tags()`], which resolves to the tags of the authenticated user.
-See <<match-a-list-property-against-user-tags>> for details.
-* link:{neo4j-docs-base-uri}/cypher-manual/current/functions/security/#functions-security-plugin-user-tags[`abac.plugin.user_tags()`], which resolves to the tags assigned to the authenticated user by all configured authorization plugins.
+* The tags of the authenticated user, using either link:{neo4j-docs-base-uri}/cypher-manual/current/functions/security/#functions-security-native-user-tags[`abac.native.user_tags()`] for tags on the native user, or link:{neo4j-docs-base-uri}/cypher-manual/current/functions/security/#functions-security-plugin-user-tags[`abac.plugin.user_tags()`] for tags supplied by authorization plugins.
 See <<match-a-list-property-against-user-tags>> for details.
 
 The following example shows how to grant permission to `READ` all properties on nodes whose list-valued `classifications` property contains `'gold'` or `'red'`, or both, to the role `regularUsers`:
@@ -431,7 +431,7 @@ A rule written with a parameter and the same rule written with the equivalent li
 [[match-a-list-property-against-user-tags]]
 === Match a list property against user tags
 
-The following example shows how to grant permission to `READ` all properties on `Document` nodes whose list-valued `classifications` property contains at least one of the authenticated user's tags to the role `regularUsers`:
+The following example using `abac.native.user_tags()` shows how to grant permission to `READ` all properties on `Document` nodes whose list-valued `classifications` property contains at least one of the authenticated user's native tags to the role `regularUsers`:
 
 [source, syntax, role="noheader"]
 ----
@@ -440,11 +440,14 @@ GRANT READ {*} ON GRAPH * FOR (n:Document) WHERE coll.hasAnyOf(n.classifications
 
 For example, a user tagged with `gold` and `blue` can read `Document` nodes classified as `['gold', 'public']` or `['blue']`, but not those classified as `['green', 'red']`.
 
-This form has the same requirements and restrictions as `var.property IN abac.native.user_tags()`:
+To match against the tags supplied by authorization plugins instead, use `abac.plugin.user_tags()` in place of `abac.native.user_tags()`.
 
-* The `native` provider must be configured as an ABAC authorization provider; otherwise, the rule is not applied.
-See <<native-user-tags>> for details.
-* For an externally authenticated user, the external identity must be linked to a native user for the tags to be resolved.
+This form has the same requirements and restrictions as the `var.property IN abac.*.user_tags()` forms:
+
+* The relevant provider must be configured as an ABAC authorization provider; otherwise, the rule is not applied.
+See <<configuring-native-provider-for-abac>> for `abac.native.user_tags()` and <<configuring-plugin-providers-for-abac>> for `abac.plugin.user_tags()`.
+* For an externally authenticated user, `abac.native.user_tags()` resolves only if the external identity is linked to a native user.
+This does not apply to `abac.plugin.user_tags()`, which resolves its tags from the configured plugins.
 * `DENY`, `REVOKE DENY`, and negation are not permitted.
 See <<negation-and-deny-with-abac-user-tags>> for the reasons.
 
@@ -461,8 +464,8 @@ This `DENY` rule fails open for nodes without a list-valued `classifications` pr
 When the property is missing or is not a list, the intersection cannot be evaluated, so the restriction is not applied and access is granted by default if a broader `GRANT` exists.
 For details, see xref:authentication-authorization/limitations.adoc#fail-open-deny-behavior[Limitations -> Fail-open `DENY` behavior].
 
-This fail-open behavior is also the reason `DENY` is rejected when the list is `abac.native.user_tags()`.
-There, the list itself can fail to resolve, for example when the user has no tags or no resolvable native user, so the restriction would silently stop applying for exactly those users whose access is least certain.
+This fail-open behavior is also the reason `DENY` is rejected when the list is `abac.native.user_tags()` or `abac.plugin.user_tags()`.
+There, the list itself can fail to resolve, for example when the user has no tags, so the restriction would silently stop applying for exactly those users whose access is least certain.
 Rather than let such a rule fail open at evaluation time, the command is rejected when the privilege is created.
 
 `DENY` is therefore only accepted for a `coll.hasAnyOf()` rule whose list is a list of values or a parameter.
