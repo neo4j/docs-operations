@@ -1,0 +1,113 @@
+:description: How to configure access to cloud storage for Neo4j.
+:page-role: enterprise-edition not-on-aura
+[[cloud-storage-integration]]
+= Cloud storage integration
+
+Neo4j can read and write files in cloud storage buckets for several operations, including:
+
+* link:{neo4j-docs-base-uri}/cypher-manual/current/clauses/load-csv/[`LOAD CSV`]
+* xref:import/index.adoc[`neo4j-admin database import`]
+* xref:database-administration/standard-databases/seed-from-uri.adoc[Creating a database from a URI]
+* xref:backup-restore/index.adoc[Backup and restore]
+
+[[cloud-storage-integration-providers]]
+== Supported providers and URI schemes
+
+[options="header", width="100%", cols="2,1,4"]
+|===
+| Provider | URI scheme | Example
+
+| AWS S3
+| `s3://`
+| `s3://myBucket/path/file.csv`
+
+| Google Cloud Storage
+| `gs://`
+| `gs://myBucket/path/file.csv`
+
+| Azure Blob Storage
+| `azb://`
+| `azb://myStorageAccount/myContainer/path/file.csv`
+
+|===
+
+[[cloud-storage-integration-settings]]
+== Configuration settings
+
+Cloud integration settings allow you to specify custom Azure blob storage endpoints and host authorities, set the project ID for Google Cloud Storage buckets, and define the desired throughput for transfer operations in Amazon S3.
+For the full reference, see xref:configuration/configuration-settings.adoc#cloud-storage-integration-settings[Configuration settings -> Cloud storage integration settings].
+
+* `dbms.integrations.cloud_storage.azb.blob_endpoint_suffix` -- endpoint suffix for Azure Blob Storage.
+* `dbms.integrations.cloud_storage.azb.authority_endpoint` -- authority endpoint for Azure authentication.
+* `dbms.integrations.cloud_storage.gs.project_id` -- Google Cloud project ID for Google Cloud Storage.
+* `dbms.integrations.cloud_storage.s3.cross_region_access_enabled` -- whether to allow cross-region access to Amazon S3.
+* `dbms.integrations.cloud_storage.s3.target_throughput_gbps` -- target throughput for Amazon S3 transfers.
+
+[[cloud-storage-integration-credentials]]
+== Provider credentials
+
+Neo4j uses the default credential chain of each provider's SDK.
+The following sections describe how to create a bucket or container and configure credentials for each provider.
+
+[[cloud-storage-integration-aws]]
+=== AWS S3
+
+include::partial$aws-s3-overrides.adoc[]
+
+include::partial$aws-s3-credentials.adoc[]
+
+[[cloud-storage-integration-gcp]]
+=== Google Cloud Storage
+
+include::partial$gcs-credentials.adoc[]
+
+[[cloud-storage-integration-azure]]
+=== Azure Blob Storage
+
+include::partial$azb-credentials.adoc[]
+
+[[cloud-storage-integration-permissions]]
+== Bucket and container permissions
+
+The identity that Neo4j uses must be allowed to perform the operations that the feature requires.
+For reading data, such as `LOAD CSV`, `neo4j-admin database import`, and database seeding, the identity needs permission to list the bucket or container and read its objects.
+For operations that write data, such as backup and dump, it also needs permission to write and delete objects.
+The exact permissions depend on the provider and are described in the provider documentation linked above.
+
+[[cloud-storage-integration-network]]
+== Networking and troubleshooting
+
+If Neo4j cannot reach the provider's default endpoint, configure the network access or use an endpoint override.
+For Amazon S3, you can override the endpoint with the `AWS_ENDPOINT_URL_S3` or `AWS_ENDPOINT_URL` environment variable, or with the `aws.endpointUrls3`, `aws.endpointUrlS3`, or `aws.endpointUrl` system properties.
+This is useful when using an S3-compatible storage system such as Ceph, Minio, or LocalStack.
+
+For Azure, check the xref:configuration/configuration-settings.adoc#config_dbms.integrations.cloud_storage.azb.blob_endpoint_suffix[`dbms.integrations.cloud_storage.azb.blob_endpoint_suffix`] setting if your storage account uses a non-default endpoint suffix.
+For Google Cloud Storage, make sure that the xref:configuration/configuration-settings.adoc#config_dbms.integrations.cloud_storage.gs.project_id[`dbms.integrations.cloud_storage.gs.project_id`] setting is correct if the project ID is not resolved from the credentials.
+
+[[cloud-storage-integration-secrets]]
+== Secret-based authentication
+
+label:new[Introduced in 2026.12] label:cypher[Cypher 25]
+For `LOAD CSV`, you can authenticate to the source using a xref:authentication-authorization/manage-secrets.adoc[secret] instead of configuring provider credentials on the server:
+
+[source, cypher, role=noplay]
+----
+LOAD CSV FROM "s3://myBucket/artists.csv" WITH SECRET myAwsSecret AS row
+RETURN row;
+----
+
+When `WITH SECRET` is used, Neo4j does not use the credentials described in this page.
+The secret type must match the URI scheme: `aws` for `s3://`, `gcp` for `gs://`, and `azure` for `azb://`.
+
+Secrets are currently supported for `LOAD CSV`.
+They are not supported for `neo4j-admin database load`, `neo4j-admin database dump`, `neo4j-admin database import`, or database seeding.
+
+For information about how to manage secrets, see xref:authentication-authorization/manage-secrets.adoc[Manage secrets].
+
+ifndef::backend-pdf[]
+[discrete.glossary]
+== Glossary
+
+include::partial$glossary.adoc[]
+
+endif::[]
