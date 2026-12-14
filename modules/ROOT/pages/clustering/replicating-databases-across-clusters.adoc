@@ -395,10 +395,12 @@ You can change the number of primaries and secondaries of a replica database.
 [[recreate-replica-databases]]
 === Recreating replica databases
 
-To recreate a replica database, you must `DROP` it and `CREATE` it again.
+To recreate a replica database, you can either `DROP` and `CREATE` it again or, starting with Neo4j 2026.12, use the xref:database-administration/standard-databases/recreate-database.adoc[`dbms.recreateDatabase()`] procedure.
 
-Starting with Neo4j 2026.12, the xref:database-administration/standard-databases/recreate-database.adoc[`dbms.recreateDatabase()`] procedure is supported for replica databases.
-It allows you to change the database store to a specified backup, while keeping all the associated privileges for the database.
+The `dbms.recreateDatabase()` procedure allows you to change the database store to a specified backup, while keeping all the associated privileges for the database.
+
+However, you cannot use this procedure to change the topology of a replica database.
+Use the `ALTER DATABASE` command for that.
 
 .Syntax
 [source, shell]
@@ -426,11 +428,42 @@ The procedure accepts two arguments: the database name and a map of options.
 See how to create a replica database using `seedURI` <<tip-initial-seeding-seeduri-network, via network>> or <<tip-initial-seeding-seeduri-backups, via backups>> for code examples.
 |===
 
+To recreate a replica database, you must specify `seedURI` for initial seeding and configure `replicaConfig` according to the replication method:
+
+* For network-based replication, specify the upstream database using `remote` and provide the remote cluster's server addresses using `addresses`.
+* For backup-pulling replication, specify the upstream database using `remote` and provide the backup location using `pullURI`.
+
+For example:
+
+[source, shell]
+----
+CALL dbms.recreateDatabase ("foo-replica", {seedURI: "s3://myBucket/myBackup.backup",
+  replicaConfig: { remote: "foo",
+    addresses: [
+      "server01.example.com:6000",
+      "server02.example.com:6000",
+      "server03.example.com:6000"
+    ]
+  }
+})
+----
+
+[source, shell]
+----
+CALL dbms.recreateDatabase ("foo-replica", {seedURI: "s3://myBucket/myBackup.backup",
+  replicaConfig: { remote: "foo", pullURI: "s3://myBucket/"}})
+----
+
 
 [IMPORTANT]
 ====
-The `dbms.recreateDatabase()` procedure cannot recreate a replica if the source database's store format has changed.
-In this case, you must drop the replica and create it again.
+The `dbms.recreateDatabase()` procedure cannot recreate a replica if the upstream database's store format has changed.
+
+To change the store format of a replica, you must first recreate the upstream database using the desired store format.
+Then, `DROP` and `CREATE` the replica database again so that it adopts the new store format.
+
+Note that dropping and recreating the replica alone does not change its store format.
+A replica always adopts the store format of its upstream database when it is created.
 ====
 
 
