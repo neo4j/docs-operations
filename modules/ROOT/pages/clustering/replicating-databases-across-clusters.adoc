@@ -105,6 +105,7 @@ OPTIONS {
 The command can only be executed successfully if the replica database is able to contact the remote cluster endpoints listed in `addresses`.
 If not, the command results in an error.
 
+[[tip-initial-seeding-seeduri-network]]
 [TIP]
 ====
 You can also create a replica database from a database backup using `seedURI`.
@@ -280,12 +281,13 @@ OPTIONS {
 };
 ----
 
+[[tip-initial-seeding-seeduri-backups]]
 [TIP]
 ====
 You can also create a replica database from a database backup using `seedURI`.
 See xref:database-administration/standard-databases/seed-from-uri.adoc[] for details.
 
-If a `seedURI` is also specified, the initial seeding of the replica database is done from the `seedURI`.:
+If a `seedURI` is also specified, the initial seeding of the replica database is done from the `seedURI`:
 
 [source, cypher, role=noplay]
 ----
@@ -393,12 +395,76 @@ You can change the number of primaries and secondaries of a replica database.
 [[recreate-replica-databases]]
 === Recreating replica databases
 
-// Recreate does not work if you change the source database store format.
-// In this case, you must drop the replica and create it again.
+To recreate a replica database, you can either `DROP` and `CREATE` it again or, starting with Neo4j 2026.12, use the xref:database-administration/standard-databases/recreate-database.adoc[`dbms.recreateDatabase()`] procedure.
 
-To recreate a replica database, you must `DROP` it and `CREATE` it again.
+The `dbms.recreateDatabase()` procedure allows you to change the database store to a specified backup, while keeping all the associated privileges for the database.
 
-The `dbms.recreateDatabase()` procedure is not supported on replica databases.
+However, you cannot use this procedure to change the topology of a replica database.
+Use the `ALTER DATABASE` command for that.
+
+.Syntax
+[source, shell]
+----
+dbms.recreateDatabase(database :: STRING, options = {} :: MAP)
+----
+
+The procedure accepts two arguments: the database name and a map of options.
+
+.Replica database supported options
+[cols="2a,4a",frame="topbot",options="header"]
+|===
+|Option
+|Description
+
+|`replicaConfig`
+|A list of configuration values:
+
+* `remote: upstreamDatabaseName` - The name of the upstream (source) database.
+* `addresses: remoteAddresses` - A list of cluster endpoints for the servers in the remote cluster.
+* `pullURI: backupURI` - A URI from which the replica can pull backups when using backup-pulling method.
+
+|`seedURI`
+|A URI identifying an external source for initial seeding of a replica database.
+See how to create a replica database using `seedURI` <<tip-initial-seeding-seeduri-network, via network>> or <<tip-initial-seeding-seeduri-backups, via backups>> for code examples.
+|===
+
+To recreate a replica database, you must specify `seedURI` for initial seeding and configure `replicaConfig` according to the replication method:
+
+* For network-based replication, specify the upstream database using `remote` and provide the remote cluster's server addresses using `addresses`.
+* For backup-pulling replication, specify the upstream database using `remote` and provide the backup location using `pullURI`.
+
+For example:
+
+[source, shell]
+----
+CALL dbms.recreateDatabase ("foo-replica", {seedURI: "s3://myBucket/myBackup.backup",
+  replicaConfig: { remote: "foo",
+    addresses: [
+      "server01.example.com:6000",
+      "server02.example.com:6000",
+      "server03.example.com:6000"
+    ]
+  }
+})
+----
+
+[source, shell]
+----
+CALL dbms.recreateDatabase ("foo-replica", {seedURI: "s3://myBucket/myBackup.backup",
+  replicaConfig: { remote: "foo", pullURI: "s3://myBucket/"}})
+----
+
+
+[IMPORTANT]
+====
+The `dbms.recreateDatabase()` procedure cannot recreate a replica if the upstream database's store format has changed.
+
+To change the store format of a replica, you must first recreate the upstream database using the desired store format.
+Then, `DROP` and `CREATE` the replica database again so that it adopts the new store format.
+
+Note that dropping and recreating the replica alone does not change its store format.
+A replica always adopts the store format of its upstream database when it is created.
+====
 
 
 [[drivers-and-cypher-shell]]
