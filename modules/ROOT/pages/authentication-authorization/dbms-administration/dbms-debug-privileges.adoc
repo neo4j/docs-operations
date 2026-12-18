@@ -1,5 +1,5 @@
 :description: Details the DBMS privilege for using the Cypher Debugger.
-:page-role: new-2026.12 enterprise-edition cypher-25
+:page-role: new-2026.12 enterprise-edition aura-db-business-critical aura-db-dedicated cypher-25
 [[dbms-debug-privileges]]
 = DBMS `DEBUG` privileges
 
@@ -13,6 +13,7 @@ CREATE ROLE queryDebugger IF NOT EXISTS;
 You can grant the privilege to use the link:{neo4j-docs-base-uri}/cypher-manual/current/planning-and-tuning/debugger/[Cypher Debugger] using the `DEBUG` privilege.
 A role with this privilege is allowed to start debug sessions and call the xref:procedures/built-in-procedures.adoc#cypher-debugger-procedures[`+debug.*+` procedures].
 The procedures are available only when the Cypher Debugger is enabled with the setting xref:configuration/configuration-settings.adoc#config_server.cypher.debugger.enabled[`server.cypher.debugger.enabled`].
+For more information about Cypher Debugger, see link:{neo4j-docs-base-uri}/cypher-manual/current/planning-and-tuning/debugger/[Cypher Manual -> Debugger].
 
 [NOTE]
 ====
@@ -44,8 +45,7 @@ The privilege applies as follows:
 * Running a query attached to a debug session, with the query option `debugSession=attach`, does not require the privilege.
 It requires only a role in that session.
 * What a user may do in a given session is controlled by the session roles `Owner`, `Controller`, and `Runner`.
-The user who starts a session is its `Owner`, and grants roles to other users with `debug.session.grantUser()`.
-Session roles are kept in memory for the lifetime of the session and are not part of role-based access control.
+For details, see <<dbms-debug-privileges-session-roles, Session roles>>.
 * A procedure call denied for lack of the privilege is logged in the xref:monitoring/logging.adoc#security-events-logging[security log].
 
 == Grant privilege to use the Cypher Debugger
@@ -54,7 +54,7 @@ The following query grants the `DEBUG` privilege to the role `queryDebugger`:
 
 [source, cypher, role=noplay]
 ----
-GRANT DEBUG ON DBMS TO queryDebugger;
+CYPHER 25 GRANT DEBUG ON DBMS TO queryDebugger;
 ----
 
 Users with the role `queryDebugger` can then start debug sessions and control the queries attached to them.
@@ -73,6 +73,76 @@ SHOW ROLE queryDebugger PRIVILEGES AS COMMANDS;
 |"GRANT DEBUG ON DBMS TO `queryDebugger`"
 a|Rows: 1
 |===
+
+[[dbms-debug-privileges-session-roles]]
+== Session roles
+
+In addition to the `DEBUG` privilege, a user needs a role in a debug session to work with it.
+The user who starts a session is its `Owner`, and grants roles to other users with `debug.session.grantUser()`.
+Session roles are kept in memory for the lifetime of the session and are not part of role-based access control.
+
+.Session roles
+[options="header", width="100%", cols="2,^1a,^1a,^1a,^1a"]
+|===
+| Role
+| Attach queries
+| Control and inspect
+| Grant and revoke roles
+| Terminate the session
+
+| `Owner`
+| {check-mark}
+| {check-mark}
+| {check-mark}
+| {check-mark}
+
+| `Controller`
+| {check-mark}
+| {check-mark}
+|
+|
+
+| `Runner`
+| {check-mark}
+|
+|
+|
+|===
+
+A session always keeps at least one `Owner`.
+Removing or downgrading the last `Owner` is rejected.
+
+The following table shows the session role that each `+debug.*+` procedure requires.
+Every procedure in the table also requires the `DEBUG` privilege.
+
+.Session role required by each `+debug.*+` procedure
+[options="header", width="100%", cols="1,3"]
+|===
+| Session role | Procedures
+
+| None
+a|
+* `debug.startSession()`
+* `debug.listSessions()`
+* `debug.trace()`
+
+| `Owner`
+a|
+* `debug.terminateSession()`
+* `debug.session.grantUser()`
+* `debug.session.revokeUser()`
+* `debug.session.listUsers()`
+
+| `Controller` or `Owner`
+a|
+* `debug.session.status()`
+* `debug.session.setConfig()`
+* `debug.session.break()`, `debug.session.continue()`, and `debug.session.step()`
+* `debug.event.stream()` and `debug.event.closeStream()`
+* All the `debug.query.*` procedures
+|===
+
+`debug.help()` requires neither the privilege nor a session role.
 
 [[dbms-debug-privileges-trace]]
 == Tracing with boosted privileges
