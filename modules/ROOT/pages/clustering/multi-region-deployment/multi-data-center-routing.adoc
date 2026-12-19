@@ -72,6 +72,155 @@ Note that membership of a group implied by a server tag is explicit.
 For example, a server tagged with `gb-london` is not automatically part of the same tag group as a server that is tagged with `gb` or `eu` unless that server is also explicitly tagged with those tags.
 ====
 
+[[valid-server-tags]]
+==== Valid server tags
+
+A server tag is a non-empty string that cannot contain commas.
+A list of server tags cannot contain the same tag more than once, and tags are compared case-insensitively.
+Server tags are stored and shown in lower case.
+
+.Server tag validation
+====
+.A list of valid unique server tags
+[source, cypher]
+----
+neo4j@neo4j> ALTER SERVER 'server-1' SET OPTIONS {tags: ['eu-west', 'gpu_a100']};
+----
+
+.A server tag that contains a comma is rejected
+[source, cypher]
+----
+neo4j@neo4j> ALTER SERVER 'server-1' SET OPTIONS {tags: ['eu,west']};
+> 51N46: Cannot alter server 'server-1'.
+> 51N41: Server or database admin operation not possible. Reason: Server tag "eu,west" is invalid, due to the inclusion of ",".
+----
+
+.Duplicate server tags are rejected, compared case-insensitively
+[source, cypher]
+----
+neo4j@neo4j> ALTER SERVER 'server-1' SET OPTIONS {tags: ['eu', 'EU']};
+> 51N46: Cannot alter server 'server-1'.
+> 51N41: Server or database admin operation not possible. Reason: Server tags [eu, eu] should not have duplicates.
+----
+====
+
+[[deprecated-server-tags]]
+==== Deprecated server tags
+
+From Neo4j 2026.12, a server tag is deprecated if it does not follow the rules listed below.
+Change any server tags that do not follow these rules to valid server tags.
+In a future release, these rules will define a valid server tag, and setting a server tag that does not follow them will fail with an error.
+
+* A server tag is 1 to 63 characters long.
+* A server tag cannot contain whitespace (including non-breaking spaces), control or format characters, quotation marks (including apostrophes and backticks), or commas.
+* Server tags are compared case-insensitively and are stored and shown in lower case.
+* A list of server tags cannot contain the same tag more than once.
+* Server tags are checked as they are given, without trimming; for example, `' eu'` is deprecated because it starts with a space.
+
+A server tag cannot contain the following characters:
+
+[options="header", cols="1,2"]
+|===
+| Character type
+| Characters
+
+| Whitespace
+| All whitespace, including the non-breaking spaces `U+00A0`, `U+2007`, and `U+202F`.
+
+| Control characters
+| Unicode category Cc: `U+0000`–`U+001F` and `U+007F`–`U+009F`.
+
+| Format characters
+| Unicode category Cf, for example the zero-width space `U+200B`, the zero-width joiner `U+200D`, and the byte order mark `U+FEFF`.
+
+| Apostrophes
+| `'` U+0027, `‘` U+2018, `’` U+2019, `‛` U+201B, `ʼ` U+02BC, `＇` U+FF07.
+
+| Double quotes
+| `"` U+0022, `“` U+201C, `”` U+201D, `„` U+201E, `‟` U+201F, `＂` U+FF02.
+
+| Backticks
+| `` ` `` U+0060, `` ｀ `` U+FF40.
+
+| Comma
+| `,` U+002C.
+|===
+
+For the deprecation entry in the Cypher manual, see link:{neo4j-docs-base-uri}/cypher-manual/{page-version}/deprecations-additions-removals-compatibility/#cypher-deprecations-additions-removals-2026.12[Cypher Manual -> Deprecations].
+
+`ENABLE SERVER` and `ALTER SERVER ... SET OPTIONS {tags: [...]}` succeed with a deprecation notification if a server tag is deprecated.
+This includes tags taken from xref:configuration/configuration-settings.adoc#config_initial.server.tags[`initial.server.tags`] when `ENABLE SERVER` is run without a tags option.
+If `initial.server.tags` contains a deprecated server tag, a warning is logged at startup.
+In a future release, the server will fail to start if `initial.server.tags` contains a server tag that does not follow the rules.
+
+.Non-ASCII server tags
+====
+Non-ASCII letters, digits, dots, dashes, and underscores are allowed, and the tags are stored in lower case:
+
+[source, cypher]
+----
+neo4j@neo4j> ALTER SERVER 'server-1' SET OPTIONS {tags: ['EU-West', 'gpu_a100', 'zürich']};
+----
+====
+
+.Server tag containing whitespace
+====
+The tag `'eu west'` contains whitespace, so it is deprecated.
+The command succeeds with a deprecation notification:
+
+[source, cypher]
+----
+neo4j@neo4j> ALTER SERVER 'server-1' SET OPTIONS {tags: ['eu west', 'gpu']};
+> 01N00: warn: feature deprecated. The server tag 'eu west' is deprecated. Expected a string of 1 to 63 characters without whitespace, control or format characters, quotation marks or commas.
+----
+====
+
+.ENABLE SERVER using tags from `initial.server.tags`
+====
+If `initial.server.tags=it's,gpu` is set, `ENABLE SERVER` without a tags option takes its tags from `initial.server.tags`.
+The tag `it's` is deprecated because of the apostrophe, so the command succeeds with a deprecation notification, and the same warning is logged at startup:
+
+[source, cypher]
+----
+neo4j@neo4j> ENABLE SERVER 'server-7';
+> 01N00: warn: feature deprecated. The server tag "it's" is deprecated. Expected a string of 1 to 63 characters without whitespace, control or format characters, quotation marks or commas.
+----
+====
+
+.ENABLE SERVER with explicit tags
+====
+If `initial.server.tags=it's,gpu` is set, but the tags are given explicitly, the setting is not used and no notification is given:
+
+[source, cypher]
+----
+neo4j@neo4j> ENABLE SERVER 'server-7' OPTIONS {tags: ['gpu']};
+----
+====
+
+.ALTER SERVER setting a stored tag again
+====
+`ALTER SERVER ... SET OPTIONS` replaces the whole list of tags, so a stored tag that is deprecated is validated again when the list is set.
+Assuming `server-1` already has the tag `'eu west'`, the following command succeeds with a deprecation notification:
+
+[source, cypher]
+----
+neo4j@neo4j> ALTER SERVER 'server-1' SET OPTIONS {tags: ['eu west', 'gpu', 'ssd']};
+> 01N00: warn: feature deprecated. The server tag 'eu west' is deprecated. Expected a string of 1 to 63 characters without whitespace, control or format characters, quotation marks or commas.
+----
+====
+
+.Empty server tag
+====
+An empty string is a deprecated server tag.
+The command succeeds with a deprecation notification:
+
+[source, cypher]
+----
+neo4j@neo4j> ALTER SERVER 'server-1' SET OPTIONS {tags: ['', 'gpu']};
+> 01N00: warn: feature deprecated. The server tag '' is deprecated. Expected a string of 1 to 63 characters without whitespace, control or format characters, quotation marks or commas.
+----
+====
+
 [[mdc-primaries-for-reading]]
 === Configuration settings
 
