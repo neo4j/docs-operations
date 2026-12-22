@@ -9,7 +9,7 @@
 == Introduction
 
 When deploying a cluster it is often desirable to take advantage of locality to reduce latency and improve performance.
-For example, it is preferrable that graph-intensive workloads are executed in the local data center at LAN latencies rather than in a faraway data center at WAN latencies.
+For example, it is preferable that graph-intensive workloads are executed in the local data center at LAN latencies rather than in a faraway data center at WAN latencies.
 Neo4j's _load balancing_ and _catch-up strategy plugins_ for multi-data center scenarios facilitates precisely this.
 
 Neo4j's load balancing is a cooperative system where the driver asks the cluster on a recurring basis where it should direct the different classes of its workload (e.g., writes and reads).
@@ -38,38 +38,180 @@ Both load balancing across multiple data centers and user-defined catch-up strat
 In order to optimize the use of the cluster's servers according to the specific requirements, they are sorted using _Server Tags_.
 Server tags can map to data centers, availability zones, or any other significant topological elements from the operator's domain, e.g., `us`, `us-east`.
 Applying the same tag to multiple servers logically groups them together.
-Note that servers can have mulitple tags.
+Note that servers can have multiple tags.
 
-Server tags are defined as a key that maps onto a set of servers in a cluster.
-Server tags are defined on each server using the  xref:configuration/configuration-settings.adoc#config_initial.server.tags[`initial.server.tags`] parameter in _neo4j.conf_.
-Each server in a cluster can be tagged with to zero or more server tags.
+A server tag identifies a group of servers in a cluster.
+Multiple servers can have the same tag, and each server can have zero or more server tags.
+Server tags are defined on each server using the xref:configuration/configuration-settings.adoc#config_initial.server.tags[`initial.server.tags`] setting in _neo4j.conf_.
 Server tags can be altered at runtime via the `ALTER SERVER` command.
 See xref:clustering/servers.adoc#alter-server-options[Altering server options] for more details.
 
-.Definition of grouping servers using server tags
-====
-
-Grouping servers using server tags is achieved in _neo4j.conf_ as in the following examples:
-
+Grouping servers using server tags::
++
+Servers are grouped using server tags configured in _neo4j.conf_, as shown in the following examples:
++
 .Tag the current server with `us` and `us-east`
 [source, properties]
 ----
 initial.server.tags=us,us-east
 ----
-
++
 .Tag the current server with `london`
 [source, properties]
 ----
 initial.server.tags=london
 ----
++
 .Tag the current server with `eu`
 [source, properties]
 ----
 initial.server.tags=eu
 ----
++
+Membership in a group defined by a server tag is explicit.
+For example, a server tagged with `gb-london` is not automatically a member of the groups defined by the tags `gb` or `eu`.
+To become a member of those groups, the server must also be explicitly tagged with `gb` or `eu`.
 
-Note that membership of a group implied by a server tag is explicit.
-For example, a server tagged with `gb-london` is not automatically part of the same tag group as a server that is tagged with `gb` or `eu` unless that server is also explicitly tagged with those tags.
+[[valid-server-tags]]
+Valid server tags::
++
+A valid server tag is a non-empty string that does not contain commas.
+A list of server tags cannot contain duplicate tags.
+Tags are compared case-insensitively and are stored and shown in lower case.
++
+.Setting a list of valid unique server tags. Non-ASCII letters, digits, dots, dashes, and underscores are allowed, and the tags are stored in lower case.
+[source, cypher]
+----
+neo4j@neo4j> ALTER SERVER 'server-1' SET OPTIONS {tags: ['EU-West', 'eu', 'gpu_a100', 'zürich']};
+----
++
+.A server tag that contains a comma is rejected
+[source, cypher]
+----
+neo4j@neo4j> ALTER SERVER 'server-1' SET OPTIONS {tags: ['eu,west']};
+> 51N46: Cannot alter server 'server-1'.
+> 51N41: Server or database admin operation not possible. Reason: Server tag "eu,west" is invalid, due to the inclusion of ",".
+----
++
+.Duplicate server tags are rejected, compared case-insensitively
+[source, cypher]
+----
+neo4j@neo4j> ALTER SERVER 'server-1' SET OPTIONS {tags: ['eu', 'EU']};
+> 51N46: Cannot alter server 'server-1'.
+> 51N41: Server or database admin operation not possible. Reason: Server tags [eu, eu] should not have duplicates.
+----
+
+[[deprecated-server-tags]]
+Deprecated server tags::
++
+--
+From Neo4j 2026.12, a server tag is deprecated if it does not meet the following requirements:
+
+[.compact]
+* A server tag must be 1 to 63 characters long.
+* A server tag must not contain whitespace (including non-breaking spaces), control or format characters, quotation marks (including apostrophes and backticks), or commas.
+* Server tags are validated as provided, without trimming leading or trailing whitespace. For example, `' eu'` is deprecated because it starts with a space.
+
+Update any deprecated server tags to comply with these rules.
+In a future release, these requirements will become part of the server tag validity rules described in <<valid-server-tags, Valid server tags>>.
+Setting a server tag that does not meet these requirements will then result in an error.
+
+A server tag cannot contain the following characters:
+
+[options="header", cols="1,2"]
+|===
+| Character type
+| Characters
+
+| Whitespace
+| All whitespace, including the non-breaking spaces `U+00A0`, `U+2007`, and `U+202F`.
+
+| Control characters
+| Unicode category Cc: `U+0000`–`U+001F` and `U+007F`–`U+009F`.
+
+| Format characters
+| Unicode category Cf, for example the zero-width space `U+200B`, the zero-width joiner `U+200D`, and the byte order mark `U+FEFF`.
+
+| Apostrophes
+| `'` U+0027, `‘` U+2018, `’` U+2019, `‛` U+201B, `ʼ` U+02BC, `＇` U+FF07.
+
+| Double quotes
+| `"` U+0022, `“` U+201C, `”` U+201D, `„` U+201E, `‟` U+201F, `＂` U+FF02.
+
+| Backticks
+| `` ` `` U+0060, `` ｀ `` U+FF40.
+
+| Comma
+| `,` U+002C.
+|===
+
+For the deprecation entry in the Cypher manual, see link:{neo4j-docs-base-uri}/cypher-manual/{page-version}/deprecations-additions-removals-compatibility/#cypher-deprecations-additions-removals-2026.12[Cypher Manual -> Deprecations].
+
+`ENABLE SERVER` and `ALTER SERVER ... SET OPTIONS {tags: [...]}` complete with a deprecation notification if any of the specified server tags are deprecated.
+This also applies to tags taken from xref:configuration/configuration-settings.adoc#config_initial.server.tags[`initial.server.tags`] when `ENABLE SERVER` is run without a `tags` option.
+If `initial.server.tags` contains a deprecated server tag, a warning is logged at startup.
+In a future release, the server will fail to start if `initial.server.tags` contains a server tag that does not follow the rules.
+--
+
+Examples of deprecated server tags::
++
+.Server tag containing whitespace
+====
+The tag `'eu west'` contains whitespace, so it is deprecated.
+The command succeeds with a deprecation notification:
+
+[source, cypher]
+----
+neo4j@neo4j> ALTER SERVER 'server-1' SET OPTIONS {tags: ['eu west', 'gpu']};
+> 01N00: warn: feature deprecated. The server tag 'eu west' is deprecated. Expected a string of 1 to 63 characters without whitespace, control or format characters, quotation marks or commas.
+----
+====
++
+.ENABLE SERVER using tags from `initial.server.tags`
+====
+If `initial.server.tags=it's,gpu` is set, `ENABLE SERVER` without a tags option takes its tags from `initial.server.tags`.
+The tag `it's` is deprecated because of the apostrophe, so the command succeeds with a deprecation notification, and the same warning is logged at startup:
+
+[source, cypher]
+----
+neo4j@neo4j> ENABLE SERVER 'server-7';
+> 01N00: warn: feature deprecated. The server tag "it's" is deprecated. Expected a string of 1 to 63 characters without whitespace, control or format characters, quotation marks or commas.
+----
+====
++
+.ENABLE SERVER with explicit tags
+====
+If `initial.server.tags=it's,gpu` is set, but the tags are given explicitly, the setting is not used and no notification is given:
+
+[source, cypher]
+----
+neo4j@neo4j> ENABLE SERVER 'server-7' OPTIONS {tags: ['gpu']};
+----
+====
++
+.ALTER SERVER setting a stored tag again
+====
+`ALTER SERVER ... SET OPTIONS` replaces the entire list of tags.
+Therefore, a stored tag that is deprecated is validated again when the list is set.
+Assuming `server-1` already has the tag `'eu west'`, the following command succeeds with a deprecation notification:
+
+[source, cypher]
+----
+neo4j@neo4j> ALTER SERVER 'server-1' SET OPTIONS {tags: ['eu west', 'gpu', 'ssd']};
+> 01N00: warn: feature deprecated. The server tag 'eu west' is deprecated. Expected a string of 1 to 63 characters without whitespace, control or format characters, quotation marks or commas.
+----
+====
++
+.Empty server tag
+====
+An empty string is not a valid server tag and is deprecated.
+The command succeeds with a deprecation notification:
+
+[source, cypher]
+----
+neo4j@neo4j> ALTER SERVER 'server-1' SET OPTIONS {tags: ['', 'gpu']};
+> 01N00: warn: feature deprecated. The server tag '' is deprecated. Expected a string of 1 to 63 characters without whitespace, control or format characters, quotation marks or commas.
+----
 ====
 
 [[mdc-primaries-for-reading]]
@@ -139,7 +281,7 @@ The `writer` is elected automatically from amongst database’s primaries and ma
 `followers` are other primaries.
 
 The tags filter is essentially an OR-filter, e.g. `tags(A,B)` which passes any server in with either tag A, B or both (the union of the server tags).
-An AND-filter can also be created by chaining two filters as in `tags(A) \-> tags(B)`, which only passes servers with both tags (the intersect of the server tags).
+An AND-filter can also be created by chaining two filters as in `tags(A) \-> tags(B)`, which only passes servers with both tags (the intersection of the server tags).
 
 
 [[mdc-load-balancing-framework]]
@@ -220,7 +362,7 @@ The cardinal compass points for regions and numbered data centers within those r
 image::nesw-regions-and-dcs.svg[title="Mapping regions and data centers onto server tags", role="middle"]
 
 The behavior of the load balancer is configured in the property `dbms.routing.load_balancing.config.server_policies.<policy-name>`.
-The specified rules allows for fine-tuning how the cluster routes requests under load.
+The specified rules allow for fine-tuning how the cluster routes requests under load.
 
 The examples make use of the line continuation character `\` for better readability.
 It is valid syntax in xref:configuration/file-locations.adoc[_neo4j.conf_] as well and it is recommended to break up complicated rule definitions using this and a new rule on every line.
