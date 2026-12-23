@@ -5,10 +5,7 @@
 Helm is different from “package managers”, such as `apt`, `yum`, and `npm`, because, in addition to installing applications, Helm allows rich configuration of applications.
 The customized configuration should be expressed declaratively in a YAML formatted file, and then passed during installation.
 
-[TIP]
-====
 For more information, see link:https://helm.sh/docs/intro/using_helm/#customizing-the-chart-before-installing[Helm official documentation].
-====
 
 [[important-config-parameters]]
 == Important configuration parameters
@@ -21,12 +18,14 @@ See xref:kubernetes/configuration.adoc#create-yaml[Create a custom _values.yaml_
 
 Standalone servers and cluster servers have no distinction.
 This means a standalone server can be upgraded to a cluster by adding more servers.
+
 Therefore, the `neo4j.name` parameter, which value links together servers in a cluster, is mandatory, and the installation will fail if it is not specified.
-`neo4j.name` must be unique within a namespace.
+Additionally, `neo4j.name` must be unique within a namespace.
 
 === `neo4j.resources`
 
 The resources (CPU, memory) for the Neo4j container are configured by setting `neo4j.resources` object in the _values.yaml_ file.
+
 In the resource _requests_, you can specify how much CPU and memory the Neo4j container needs, while in the resource _limits_, you can set a limit on these resources in case the container tries to use more resources than its _requests_ allow.
 //For more information, see link:https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/[the Kubernetes container resources documentation].
 
@@ -52,7 +51,7 @@ neo4j:
     memory: "5Gi"
 ----
 
-[NOTE]
+[IMPORTANT]
 ====
 The minimum for a Neo4j instance is `0.5` CPU and `2GB` memory. +
 If invalid or less than the minimum values are provided, Helm will throw an error, for example:
@@ -67,7 +66,8 @@ Error: template: neo4j-standalone/templates/_helpers.tpl:157:11: executing "neo4
 === JVM heap and page cache
 
 You configure Neo4j to use the memory provided to the container by setting the parameters `server.memory.heap.initial_size` and `server.memory.pagecache.size`.
-Combined, they must not exceed the memory configuration of the Neo4j container. +
+Combined, they must not exceed the memory configuration of the Neo4j container.
+
 In Kubernetes, running processes in the Neo4j container, which exceed the configured memory limit are killed by the underlying operating system.
 Therefore, it is recommended to allow an additional 1GB of memory headroom so that `heap + pagecache + 1GB < available memory`.
 
@@ -91,17 +91,8 @@ config:
 For full details of how to configure memory usage in Neo4j, see xref:performance/memory-configuration.adoc[Performance - Memory Configuration].
 
 === `neo4j.password`
-The password for the `neo4j` user. +
-You can set an initial password for accessing Neo4j in the _values.yaml_ file.
 
-[NOTE]
-====
-You cannot use `neo4j` as the initial password as this is the default password.
-====
-
-If no initial password is set, the Neo4j helm chart will automatically generate one.
-(Make a note of it.)
-In cluster deployments, the same password must be set for all cluster members.
+You can set the password for the `neo4j` user using the following command:
 
 [source, yaml]
 ----
@@ -110,27 +101,32 @@ neo4j:
  password: ""
 ----
 
-The password will be printed out in the Helm install output, unless `--set logInitialPassword=false` is used.
+The password will be printed out in the Helm install output, unless `--set logInitialPassword=false` is used in the command.
+
+Note that:
+
+* You cannot use `neo4j` as the initial password as this is the default password.
+* You can set an initial password for accessing Neo4j in the _values.yaml_ file.
+* If you do not provide a password, the Neo4j Helm chart automatically generates one.
+It is recommended to make a note of it.
+* In cluster deployments, the same password must be set for all cluster members.
 
 The initial Neo4j password is stored in a _Kubernetes Secret_.
-The password can be extracted from the _Secret_ using this command:
+It can be extracted from the _Secret_ using this command:
 
 [source, shell]
 ----
 kubectl get secret <release-name>-auth -oyaml | yq -r '.data.NEO4J_AUTH' | base64 -d
 ----
 
-[TIP]
-====
-To change the initial password, follow the steps in xref:kubernetes/operations/reset-password.adoc[Reset the neo4j user password].
-
+To change it, follow the steps in xref:kubernetes/operations/reset-password.adoc[Reset the neo4j user password].
 Once you change the password in Neo4j, the password stored in _Kubernetes Secrets_ will still exist but will no longer be valid.
-====
+
 
 === `neo4j.edition` and `neo4j.acceptLicenseAgreement`
 
-By default, the Helm chart installs Neo4j Community Edition. +
-If you want to install Neo4j Enterprise Edition, set the configuration parameters `edition: "enterprise"` and acknowledge license compliance by setting `neo4j.acceptLicenseAgreement` to `"yes"` if you have a valid license or to `"eval"` if you want to accept the link:https://neo4j.com/terms/enterprise_us/[Neo4j evaluation license]. +
+By default, the Helm chart installs Neo4j Community Edition.
+If you want to install Neo4j Enterprise Edition, set the configuration parameters `edition: "enterprise"` and acknowledge license compliance by setting `neo4j.acceptLicenseAgreement` to `"yes"` if you have a valid license or to `"eval"` if you want to accept the link:https://neo4j.com/terms/enterprise_us/[Neo4j evaluation license].
 For more information on how to obtain a valid license for Neo4j Enterprise Edition, see https://neo4j.com/licensing/ and link:https://neo4j.com/terms/licensing/, or use the form https://neo4j.com/contact-us/[Contact Neo4j].
 
 === `volumes.data`
@@ -141,9 +137,11 @@ For more information, see xref:kubernetes/persistent-volumes.adoc[Volume mounts 
 === `neo4j.minimumClusterSize`
 
 By default, servers in a cluster can host primary and secondary databases.
-See the xref:clustering/introduction.adoc[clustering documentation] for more details. +
+See the xref:clustering/introduction.adoc[clustering documentation] for more details.
+
 `neo4j.minimumClusterSize` is set to 1 by default, which means the server starts without waiting for the other servers.
 When installing a cluster, you should set `neo4j.minimumClusterSize` to the number of desired members in the cluster.
+
 If you later decide to add an extra cluster server in excess of `neo4j.minimumClusterSize`, you need to manually enable it using the Cypher command `ENABLE SERVER`.
 For more information on enabling new servers, see xref:clustering/servers.adoc#cluster-add-server[Add a server to the cluster].
 
@@ -153,8 +151,8 @@ For more information on enabling new servers, see xref:clustering/servers.adoc#c
 
 The Neo4j Helm chart does not use a `neo4j.conf` file.
 Instead, the Neo4j configuration is set in the Helm deployment's _values.yaml_ file under the `config` object.
-
 The `config` object should contain a string map of _neo4j.conf_ setting name to value.
+
 For example, this `config` object configures the Neo4j metrics:
 
 [source, yaml]
@@ -167,7 +165,7 @@ config:
   server.metrics.csv.rotation.compression: "NONE"
 ----
 
-[NOTE]
+[IMPORTANT]
 ====
 All Neo4j `config` values must be YAML strings.
 It is important to put quotes around the values, such as `"true"`, `"false"`, and `"2"`, so that they are handled correctly as strings.
@@ -189,10 +187,11 @@ To find out more about configuring Neo4j and the _neo4j.conf_ file, see xref:con
 
 === `image.customImage`
 
-The helm chart uses the official Neo4j Docker image that matches the version of the Helm chart.
-To configure the helm chart to use a different container image, set the `image.customImage` property in the _values.yaml_ file.
+The Helm chart uses the official Neo4j Docker image that matches the version of the Helm chart.
 
+To configure the helm chart to use a different container image, set the `image.customImage` property in the _values.yaml_ file.
 This can be necessary when public container repositories are not accessible for security reasons.
+
 For example, this _values.yaml_ file configures Neo4j to use `my-container-repository.io` as the container repository:
 
 [source, properties, subs=attributes]
@@ -967,6 +966,12 @@ To see the values that have been set for a given release, use `helm get values <
 [[kubernetes-ipv6]]
 == IPv6 support
 
+[IMPORTANT]
+====
+The Kubernetes cluster must be configured for IPv6 single-stack or dual-stack networking before deploying Neo4j.
+Refer to the https://kubernetes.io/docs/concepts/services-networking/dual-stack/[Kubernetes dual-stack documentation] for cluster-level prerequisites.
+====
+
 For Kubernetes deployments on IPv6 or dual-stack clusters, set IPv6 addresses in the Helm chart _values.yaml_ file under the `config` key.
 IPv6 addresses must be enclosed in square brackets:
 
@@ -977,12 +982,6 @@ config:
   server.bolt.advertised_address: "[2001:db8::1]:7687"
   server.http.listen_address: "[::]:7474"
 ----
-
-[NOTE]
-====
-The Kubernetes cluster must be configured for IPv6 single-stack or dual-stack networking before deploying Neo4j.
-Refer to the https://kubernetes.io/docs/concepts/services-networking/dual-stack/[Kubernetes dual-stack documentation] for cluster-level prerequisites.
-====
 
 ifndef::backend-pdf[]
 [discrete.glossary]
