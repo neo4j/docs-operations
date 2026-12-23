@@ -73,6 +73,7 @@ For the metrics of this pool, see xref:monitoring/metrics/reference.adoc#cypher-
 *Page cache*::
 The page cache is used to cache the Neo4j data stored on disk.
 The caching of graph data and indexes into memory helps avoid costly disk access and result in optimal performance.
+To check the current memory usage of the page cache and other memory pools, use the xref:procedures/built-in-procedures.adoc#procedure_dbms_listPools[`dbms.listPools()`] procedure.
 +
 The parameter for specifying how much memory Neo4j is allowed to use for the page cache is: `xref:configuration/configuration-settings.adoc#config_server.memory.pagecache.size[server.memory.pagecache.size]`.
 
@@ -257,15 +258,29 @@ Neo4j also offers the following settings to provide fairness, which can help imp
 
 When any of the limits are reached, the transaction is terminated without affecting the overall health of the database.
 
-To help configure these settings you can use the following commands to list the current usage:
+To see the current usage of each memory pool, run:
 
 [source, cypher]
 ----
 CALL dbms.listPools()
-SHOW TRANSACTIONS
+YIELD pool, databaseName, heapMemoryUsed, freeMemory, totalPoolMemory
 ----
 
-Or alternatively, you can monitor the memory usage of each query in the xref:monitoring/logging.adoc#query-logging[_query.log_].
+In the `Transaction` pool rows, compare the memory used with the total pool memory.
+If usage is regularly close to the limit, transactions are at risk of being terminated.
+
+To find which of the currently running transactions use the most memory, run:
+
+[source, cypher]
+----
+SHOW TRANSACTIONS
+YIELD transactionId, database, username, currentQuery, estimatedUsedHeapMemory
+ORDER BY estimatedUsedHeapMemory DESC
+----
+
+The result includes only transactions that are running on the current server.
+To see other users' transactions, you need the `SHOW TRANSACTION` privilege.
+To analyze queries that have already completed, use the xref:monitoring/logging.adoc#query-logging[_query.log_].
 
 ifndef::backend-pdf[]
 [discrete.glossary]
