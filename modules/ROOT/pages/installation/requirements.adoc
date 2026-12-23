@@ -189,6 +189,146 @@ The host operating system must have IPv6 enabled and configured on the relevant 
 
 For more information on configuring Neo4j with IPv6, see your relevant operating system documentation, or xref:configuration/connectors.adoc[Configure network connectors].
 
+[role=label--enterprise-edition]
+[[license-requirements]]
+== License requirements
+
+Neo4j Enterprise Edition requires a valid license.
+For more information, see link:https://neo4j.com/legal-terms/[Neo4j Legal Terms].
+
+[role=label--enterprise-edition]
+=== License agreement
+
+You are required to accept the Neo4j _commercial_ or _evaluation_ license agreement for using Neo4j Enterprise Edition.
+For details on how to do this, see the installation instructions for your deployment.
+
+[role=label--enterprise-edition label--new-2026.12]
+[[license-token]]
+=== License token
+
+Starting with Neo4j 2026.12, you also need a valid license token.
+To obtain a _commercial_ or _evaluation_ license token, contact the Neo4j Sales team using the form link:https://neo4j.com/contact-us/[Contact Neo4j].
+
+
+[[license-token-install]]
+==== Install a license token
+
+The license token file is a file containing a license token issued by Neo4j.
+
+You can install a license token using one of the following methods:
+
+* Place a file with the _.license_ extension in the directory configured by xref:configuration/configuration-settings.adoc#config_server.directories.licenses[`server.directories.licenses`] (default: _<NEO4J_HOME>/licenses_).
+The file must contain a single license token and nothing else.
+You can do this while Neo4j is running.
+Neo4j will automatically detect the license token within a minute.
++
+In a cluster, place the file on every server.
+Once registered, the license token is stored in the `system` database and replicated to all servers.
++
+The licenses directory is shared with other Neo4j products, such as Bloom and GDS.
+Neo4j ignores license tokens issued for other products.
+
+* Run the Cypher procedure xref:procedures/built-in-procedures.adoc#procedure_dbms_license_add[`CYPHER 25 CALL dbms.license.add('<license-token>')`] against the `system` database.
+You need the `Admin` privileges to run the procedure.
++
+In a cluster, run the procedure on only one server.
+The license token is stored in the `system` database and propagated to the other servers automatically.
+
+[NOTE]
+====
+label:new[Introduced in 2026.12] During a rolling upgrade to 2026.12, you cannot register or manage license tokens until all servers are upgraded and the DBMS upgrade has completed.
+Until then, the `dbms.license.*` procedures fail with an error that states that license management is unavailable.
+Tokens in _.license_ files are registered automatically after the upgrade completes.
+====
+
+[[license-token-manage]]
+==== Inspect and remove registered licenses
+
+To list the registered licenses and their status, run xref:procedures/built-in-procedures.adoc#procedure_dbms_license_status[`CYPHER 25 CALL dbms.license.status()`] against the `system` database. +
+To remove a registered license, run xref:procedures/built-in-procedures.adoc#procedure_dbms_license_remove[`CYPHER 25 CALL dbms.license.remove($licenseId)`], where `$licenseId` is the `licenseId` returned by `dbms.license.status()`.
+
+[[license-token-types]]
+==== License types and validity
+
+Each license token has a type and a validity period.
+
+.License token types
+[options="header", cols="1,1m,3"]
+|===
+| Type | Status value | Description
+
+| Commercial
+| COMMERCIAL
+| For production use.
+
+| Evaluation
+| EVALUATION
+| For evaluating Neo4j Enterprise Edition.
+
+|===
+
+A license token is valid from its start date (inclusive) to its expiration date (exclusive), in UTC.
+The status of a license is one of the following:
+
+* `NOT_YET_VALID` -- the start date has not been reached.
+Neo4j switches to the license automatically when it becomes valid.
+* `VALID` -- the license is currently valid.
+* `EXPIRED` -- the expiration date has passed.
+You cannot add a token that has already expired.
+
+You can register several license tokens.
+For example, you can add a renewal before the current license expires.
+
+[[license-token-messages]]
+==== License messages
+
+Neo4j checks the license standing and reports any problems in the xref:monitoring/logging.adoc[_neo4j.log_] once a day, and xref:cypher-shell.adoc[Cypher Shell] and Neo4j Browser shows the message when you connect.
+After a new installation or an upgrade to 2026.12, you have a 7-day grace period during which no message about a missing license is shown.
+The grace period does not apply if a license token, valid or not, is registered.
+
+.License messages
+[options="header", cols="3a,1,3a"]
+|===
+| Message | Level | Description
+
+|
+[source, log]
+----
+This is an Enterprise Edition of Neo4j which requires a license key for usage. Contact Neo4j at https://neo4j.com/contact-us/ for details on how to obtain a key.
+----
+| WARN
+| No license token is registered, and the 7-day grace period has ended.
+
+|
+[source, log]
+----
+The license for this Enterprise Edition of Neo4j expired <n> day(s) ago. Contact Neo4j at https://neo4j.com/contact-us/ to arrange a renewal to continue using the product.
+----
+| WARN
+| The license has expired.
+
+|
+[source, log]
+----
+The license for this Enterprise Edition of Neo4j will expire in <n> day(s). Please contact Neo4j to arrange a renewal.
+----
+| INFO
+| The license is about to expire. This message is shown when fewer than 90 days remain for a commercial license, and when fewer than 14 days remain for an evaluation license.
+If you have registered a renewal that starts before the current license expires, `<n>` counts the days until the renewal expires.
+
+|
+[source, log]
+----
+The license for this Enterprise Edition of Neo4j will be valid in <n> day(s).
+----
+| INFO
+| The license is not yet valid.
+|===
+
+Neo4j writes a `WARN` message to the _neo4j.log_ if a _.license_ file in the licenses directory cannot be registered because it is not a valid license token, or because its signature is not trusted by this Neo4j version.
+The file is ignored.
+Neo4j logs this once for each file content.
+
 ifndef::backend-pdf[]
 [discrete.glossary]
 == Glossary
