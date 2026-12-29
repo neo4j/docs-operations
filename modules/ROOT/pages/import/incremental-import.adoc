@@ -489,6 +489,11 @@ This server can then be used as the xref:clustering/databases.adoc#cluster-desig
 . Then start the database with xref::database-administration/standard-databases/start-stop-databases.adoc#manage-databases-start[START DATABASE].
 . Lastly, restore the desired database topology using xref::database-administration/standard-databases/alter-databases.adoc#[ALTER DATABASE].
 
+Using `:ACTION` columns with staged import::
+CSV files that contain an `:ACTION` column can be imported only with `--stage=all`, which requires the database to be stopped for the whole import.
+The `prepare`, `build`, and `merge` stages cannot be used separately with such files.
+For details, see <<incremental-import-action-column, Set an explicit action for each row>>.
+
 Using both a multi-value option and a positional parameter::
 When using both a multi-value option, such as `--nodes` and `--relationships`, and a positional parameter (for example, in `--additional-config neo4j.properties --nodes 0-nodes.csv mydatabase`), the `--nodes` option acts "greedy" and the next option, in this case, `mydatabase`,  is pulled in via the nodes convertor.
 +
@@ -566,6 +571,8 @@ There are two ways of importing data incrementally.
 
 If downtime is not a concern, you can run a single command with the option `--stage=all`.
 This option requires the database to be stopped.
+This is the only supported way to import CSV files that contain an `:ACTION` column.
+For details, see <<incremental-import-action-column, Set an explicit action for each row>>.
 
 [source, shell, role=noplay]
 ----
@@ -582,6 +589,8 @@ neo4j
 === Incremental import in stages
 
 If you cannot afford a full downtime of your database, you can run the import in three stages.
+This is possible only if your CSV files do not contain an `:ACTION` column.
+If they do, you must use a single command with `--stage=all`.
 
 . `prepare` stage:
 +
@@ -697,10 +706,22 @@ neo4j
 You can use CSV files to update existing nodes, relationships, labels, or properties during incremental import.
 This feature is supported only by `block` format.
 
+
+[[incremental-import-action-column]]
 === Set an explicit action for each row
 
 You can set an explicit action for each row in the CSV file by using the `:ACTION` keyword in the header file.
 If no action is specified, the import tool works as in full import mode, creating new data.
+
+[IMPORTANT]
+====
+If any of your CSV files contain an `:ACTION` column, you must run the import with `--stage=all`.
+You cannot run the `prepare`, `build`, and `merge` stages separately.
+This applies whatever the value in the column is, including files that contain only `CREATE` rows.
+
+Because `--stage=all` runs the whole import as a single operation, the database must be stopped for the entire import.
+To limit downtime with <<incremental-import-stages, staged import>>, use CSV files without an `:ACTION` column, which add new data only.
+====
 
 The following actions are supported:
 
