@@ -38,22 +38,17 @@ Neo4j supports the following PV types for the `data` volume mount:
 * `persistentVolumeClaim`
 * `hostPath` when using Docker Desktop footnote:[Not recommended because of inconsistencies in Docker Desktop handling of `hostPath` volumes.].
 
-Neo4j `data` volume mount does not support `azureFile` and `nfs`.
+While `hostPath`, `local`, and `emptyDir` types are expected to perform well, they need suitable underlying storage, such as SSD.
+It is not recommended to use them with an HDD or cloud storage, such as AWS S3 mounted as a drive.
 
-[NOTE]
+[IMPORTANT]
 ====
-`awsElasticBlockStore`, `azureDisk`, `gcePersistentDisk` are now https://kubernetes.io/docs/concepts/storage/volumes/[deprecated volume types] in Kubernetes and their use is no longer supported by the Neo4j Helm chart.
+Neo4j `data` volume mount does not support `azureFile` and `nfs`.
+`awsElasticBlockStore`, `azureDisk`, `gcePersistentDisk` are now also https://kubernetes.io/docs/concepts/storage/volumes/[deprecated volume types] in Kubernetes and their use is no longer supported by the Neo4j Helm chart.
+
 If you currently use one of these volume types, consult your Kubernetes vendor's documentation on migrating to Container Storage Interface (CSI) driver-based storage.
-====
 
 For volume mounts other than the `data` volume mount, generally, all PV types are presumed to work.
-
-[NOTE]
-====
-`hostPath`, `local`, and `emptyDir` types are expected to perform well, provided suitable underlying storage, such as SSD, is used.
-However, these volume types have operational limitations and are not recommended.
-
-It is also not recommended to use an HDD or cloud storage, such as AWS S3 mounted as a drive.
 ====
 
 [[mounts-volumes-mapping]]
@@ -64,8 +59,9 @@ By default, the Neo4j Helm chart uses a single PV, named `data`, to support volu
 The volume used for each volume mount can be changed by modifying the `volumes.<volume name>` object in the Helm chart values.
 
 The Neo4j Helm chart `volumes` object supports different modes, such as `dynamic`, `share`, `defaultStorageClass`, `volume`, `selector`, and `volumeClaimTemplate`.
-You can also set a label on creation for the volumes with mode `dynamic`, `defaultStorageClass`, `selector`, and `volumeClaimTemplate`, which can be used to filter the PVs that are used for the volume mount.
+When the `mode` field is not customized, it is set to default regardless of the other properties set on the `volume` mount.
 
+You can also set a label on creation for the volumes with mode `dynamic`, `defaultStorageClass`, `selector`, and `volumeClaimTemplate`, which can be used to filter the PVs that are used for the volume mount.
 
 [role=label--recommended]
 === `mode: dynamic`
@@ -197,7 +193,7 @@ volumes:
         matchLabels:
           developer: "alice"
 ----
-
++
 [NOTE]
 ====
 For the `data` volume, if `requests.storage` is not set, `selector` defaults to a `100Gi` volume.
@@ -229,12 +225,6 @@ volumes:
         requests:
           storage: 10Gi
 ----
-+
-[NOTE]
-====
-In all cases, do not forget to set the `mode` field when customizing the volumes object.
-If not set, the default `mode` is used, regardless of the other properties set on the `volume` object.
-====
 
 [[persistent-volume-use]]
 == Provision persistent volumes with Neo4j Helm chart
@@ -480,11 +470,6 @@ A Neo4j Helm release uses only manually provisioned PVs that have:
 * `storageClassName` that uses the provisioner `kubernetes.io/no-provisioner`.
 * An `app` label -- set in their metadata, which matches the name of the `neo4j.name` value of the Helm installation.
 * Sufficient storage capacity -- the PV capacity must be greater than or equal to the value of `volumes.data.selector.requests.storage` set for the Neo4j Helm release (default is `100Gi`).
-
-[NOTE]
-====
-The neo4j/neo4j-persistent-volume Helm chart provides a convenient way to provision the persistent volume.
-====
 
 Example: Deploy Neo4j using a selector volume::
 The following example shows how to deploy Neo4j using a selector volume.
@@ -732,10 +717,11 @@ kubectl edit pv <pv-name>
 . Remove the section `spec.claimRef`. +
 The PV goes back to the `Available` status and can be reused by a new install of the Neo4j Helm chart.
 
-[NOTE]
+[TIP]
 ====
 The performance of Neo4j is very dependent on the latency, IOPS capacity, and throughput of the storage it is using.
 For the best performance of Neo4j, use the best available disks (e.g., SSD) and set IOPS throttling/quotas to high values.
+
 For some cloud providers, IOPS throttling is proportional to the size of the volume.
 In these cases, the best performance is achieved by setting the size of the volume based on the desired IOPS rather than the amount required for data storage.
 ====
